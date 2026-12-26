@@ -1,0 +1,97 @@
+# Tailarr Edge, setup file (Docker Compose)
+# How to use it, and what you can change in it: https://github.com/scs32/tailarr-server/tree/main/edge
+services:
+  tailscale:
+    image: ${TAILSCALE_IMAGE:-docker.io/tailscale/tailscale:stable}
+    hostname: ${TAILARR_EDGE_HOSTNAME:-tailarr-storage-edge}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_BOOT_TIMEOUT: 1h
+      TS_SOCKET: /run/ts/tailscaled.sock
+      TS_PERMIT_CERT_UID: "61105"
+    volumes:
+      - tailarr-edge-tailscale:/var/lib/tailscale
+      - tailarr-edge-tailscale-socket:/run/ts
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  helper:
+    image: ghcr.io/scs32/tailarr-storage@sha256:b39b19c20b8c2f53aa75d4a16be767230589cdc8e4969887e353ecb42e2c7177
+    entrypoint: [python3, /app/edge_helper.py]
+    init: true
+    user: "61105:61105"
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TS_SOCKET: /run/ts/tailscaled.sock
+      TAILARR_WHO_SOCKET: /run/who/who.sock
+    volumes:
+      - tailarr-edge-tailscale-socket:/run/ts:ro
+      - tailarr-edge-who:/run/who
+    restart: unless-stopped
+
+  edge:
+    image: ghcr.io/scs32/tailarr-storage@sha256:b39b19c20b8c2f53aa75d4a16be767230589cdc8e4969887e353ecb42e2c7177
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      STORAGE_MODE: edge-serve
+      TAILARR_CONTROLLER_URL: ${TAILARR_CONTROLLER_URL:-}
+      TAILARR_EDGE_IMAGE: ghcr.io/scs32/tailarr-storage@sha256:b39b19c20b8c2f53aa75d4a16be767230589cdc8e4969887e353ecb42e2c7177
+      STORAGE_STATE_DIR: /state
+      STORAGE_CACHE_DIR: /cache
+      STORAGE_EXPORTS_DIR: /exports
+      STORAGE_EDGE_WEB_PORT: "8080"
+      TAILARR_WHO_SOCKET: /run/who/who.sock
+    volumes:
+      - tailarr-edge-state:/state
+      - tailarr-edge-cache:/cache
+      - tailarr-edge-exports:/exports
+      - tailarr-edge-who:/run/who
+      - tailarr-edge-share:/share
+      - tailarr-edge-door:/run/home
+    devices:
+      - /dev/fuse:/dev/fuse
+    cap_add:
+      - SYS_ADMIN
+      - DAC_READ_SEARCH
+    security_opt:
+      - apparmor=unconfined
+    restart: unless-stopped
+
+  storage:
+    image: ghcr.io/scs32/tailarr-storage@sha256:b39b19c20b8c2f53aa75d4a16be767230589cdc8e4969887e353ecb42e2c7177
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      STORAGE_MODE: edge-store
+      TAILARR_STORE_DIR: ${TAILARR_STORE_DIR:-}
+    volumes:
+      - ${TAILARR_STORE_DIR:-tailarr-edge-no-folder}:/store
+      - tailarr-edge-storage-state:/state
+      - tailarr-edge-share:/share
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+volumes:
+  tailarr-edge-tailscale:
+  tailarr-edge-tailscale-socket:
+  tailarr-edge-who:
+  tailarr-edge-state:
+  tailarr-edge-cache:
+  tailarr-edge-exports:
+  tailarr-edge-share:
+  tailarr-edge-door:
+    name: tailarr-edge-door
+  tailarr-edge-storage-state:
+  tailarr-edge-no-folder:
