@@ -1,0 +1,67 @@
+# Tailarr Edge, setup file (Docker Compose)
+# How to use it, and what you can change in it: https://github.com/scs32/tailarr-server/tree/main/edge
+services:
+  tailscale:
+    image: ${TAILSCALE_IMAGE:-docker.io/tailscale/tailscale:stable}
+    hostname: ${TAILARR_STORE_HOSTNAME:-tailarr-storage-store}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_SOCKET: /run/ts/tailscaled.sock
+      TS_PERMIT_CERT_UID: "61105"
+    volumes:
+      - tailarr-store-tailscale:/var/lib/tailscale
+      - tailarr-store-tailscale-socket:/run/ts
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  helper:
+    image: ghcr.io/scs32/tailarr-storage@sha256:664eccf63f7223dfa861a24cf30da5411cf2f1e43bf030623833a82959c7f4a6
+    entrypoint: [python3, /app/edge_helper.py]
+    init: true
+    user: "61105:61105"
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TS_SOCKET: /run/ts/tailscaled.sock
+      TAILARR_WHO_SOCKET: /run/who/who.sock
+    volumes:
+      - tailarr-store-tailscale-socket:/run/ts:ro
+      - tailarr-store-who:/run/who
+    restart: unless-stopped
+
+  store:
+    image: ghcr.io/scs32/tailarr-storage@sha256:664eccf63f7223dfa861a24cf30da5411cf2f1e43bf030623833a82959c7f4a6
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      STORAGE_MODE: edge-store
+      STORAGE_STORE_BUCKET: ${TAILARR_STORE_BUCKET:-tailarr}
+      STORAGE_EDGE_REGION: ${TAILARR_STORE_REGION:-garage}
+      STORAGE_EDGE_WEB_PORT: "8080"
+      STORAGE_STATE_DIR: /state
+      TAILARR_WHO_SOCKET: /run/who/who.sock
+    volumes:
+      - tailarr-store-root:/store
+      - tailarr-store-meta:/store/meta
+      - tailarr-store-data:/store/data
+      - tailarr-store-state:/state
+      - tailarr-store-who:/run/who
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+volumes:
+  tailarr-store-tailscale:
+  tailarr-store-tailscale-socket:
+  tailarr-store-who:
+  tailarr-store-root:
+  tailarr-store-meta:
+  tailarr-store-data:
+  tailarr-store-state:
