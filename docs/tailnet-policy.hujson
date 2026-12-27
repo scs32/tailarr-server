@@ -1,0 +1,44 @@
+// The whole policy file of a tailnet that is only for Tailarr. Open
+// https://console.tailscale.com/admin/acls and replace everything there
+// with this file.
+//
+// Do you want to use the tailnet you have? Then DON'T replace your file.
+// Add only the "tagOwners" part of this one. Tailarr shows what else it
+// adds, and leaves everything of yours as it is.
+//
+// Edit anything OUTSIDE the parts between >>> and <<<. Tailarr writes
+// what is inside them. The installer prints this file or that part of it.
+{
+    "grants": [
+        // Operator sovereignty: your devices reach the whole fleet.
+        // These lines are yours — Tailarr never touches them. dst is
+        // deliberately NOT "*": a rule allowing admin -> guest-device
+        // traffic would make every admin machine visible (name + IPs)
+        // in every guest's netmap, even with all ports closed.
+        {"src": ["autogroup:admin"], "dst": ["tag:tailarr"], "ip": ["*"]},
+        // Your own (untagged) devices still reach each other; tagged
+        // devices have no user owner, so this never touches guests.
+        {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+
+        // >>> tailarr-managed:grants
+        // <<< tailarr-managed:grants
+    ],
+
+    "tagOwners": {
+        // >>> tailarr-managed:tagowners
+        // Self-ownership is REQUIRED: the OAuth client acts as
+        // tag:tailarr-ctrl and may only assign tags this tag owns —
+        // a tag does not own itself implicitly.
+        "tag:tailarr-ctrl": ["autogroup:admin", "tag:tailarr-ctrl"],
+        // tag:tailarr must be declared too: the sovereignty grant
+        // above references it, and Tailscale rejects a policy whose
+        // rules name an undeclared tag ("tag not found").
+        "tag:tailarr": ["autogroup:admin", "tag:tailarr-ctrl"],
+        // <<< tailarr-managed:tagowners
+    },
+
+    "nodeAttrs": [
+        // >>> tailarr-managed:nodeattrs
+        // <<< tailarr-managed:nodeattrs
+    ],
+}
